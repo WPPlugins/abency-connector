@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Abency Connector
  * Description:       Connects this site to Abency so AI-proposed edits to already-published content wait for human approval here, inside WordPress, before going live.
- * Version:           0.1.0
+ * Version:           1.0.0
  * Requires at least: 5.6
  * Requires PHP:      7.4
  * Author:            Abency
@@ -18,7 +18,7 @@ if (! defined('ABSPATH')) {
     exit; // No accés directe.
 }
 
-define('ABENCY_CONNECTOR_VERSION', '0.1.0');
+define('ABENCY_CONNECTOR_VERSION', '1.0.0');
 define('ABENCY_CONNECTOR_FILE', __FILE__);
 define('ABENCY_CONNECTOR_DIR', plugin_dir_path(__FILE__));
 define('ABENCY_CONNECTOR_REST_NS', 'abency/v1');

@@ -131,6 +131,18 @@ class Abency_Proposals {
             return new WP_Error('abency_invalid', __('This proposal is invalid or has already been processed.', 'abency-connector'));
         }
 
+        $post = Abency_Content::checked_post($proposal['wp_post_id'], $proposal['post_type']);
+        if (is_wp_error($post)) {
+            return $post;
+        }
+        $type = get_post_type_object($post->post_type);
+        if (! current_user_can('edit_post', $post->ID) || ! current_user_can($type->cap->publish_posts)) {
+            return new WP_Error('abency_forbidden', 'No tens permís per aprovar aquest contingut.');
+        }
+        if ('publish' !== $post->post_status) {
+            return new WP_Error('abency_invalid_status', 'El contingut ja no està publicat. Revisa la proposta.');
+        }
+
         $fields  = $proposal['fields'];
         $post_id = (int) $proposal['wp_post_id'];
 
@@ -179,6 +191,10 @@ class Abency_Proposals {
 
         if (! $proposal || self::STATUS_PENDING !== $proposal['status']) {
             return new WP_Error('abency_invalid', __('This proposal is invalid or has already been processed.', 'abency-connector'));
+        }
+
+        if (! current_user_can('edit_post', (int) $proposal['wp_post_id'])) {
+            return new WP_Error('abency_forbidden', 'No tens permís per rebutjar aquest contingut.');
         }
 
         self::set_status($id, self::STATUS_REJECTED);

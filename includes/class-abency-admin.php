@@ -15,6 +15,19 @@ class Abency_Admin {
     const CAP  = 'publish_posts';
     const SLUG = 'abency-connector';
 
+    /** Keep native editors working and admit editors with a CPT-specific publish capability. */
+    public static function menu_capability() {
+        if (current_user_can(self::CAP)) {
+            return self::CAP;
+        }
+        foreach (get_post_types(array('public' => true, 'show_in_rest' => true), 'objects') as $type) {
+            if (current_user_can($type->cap->publish_posts)) {
+                return $type->cap->publish_posts;
+            }
+        }
+        return self::CAP;
+    }
+
     public function register() {
         add_action('admin_menu', array($this, 'menu'));
         add_action('admin_post_abency_pair', array($this, 'handle_pair'));
@@ -27,7 +40,7 @@ class Abency_Admin {
         add_menu_page(
             'Abency',
             'Abency',
-            self::CAP,
+            self::menu_capability(),
             self::SLUG,
             array($this, 'render'),
             self::menu_icon(),
@@ -49,7 +62,7 @@ class Abency_Admin {
     }
 
     public function render() {
-        if (! current_user_can(self::CAP)) {
+        if (! current_user_can(self::menu_capability())) {
             wp_die(esc_html__('You do not have permission to access this page.', 'abency-connector'));
         }
 
@@ -110,6 +123,9 @@ class Abency_Admin {
 
         foreach ($pending as $p) {
             $post_id   = (int) $p['wp_post_id'];
+            if (! current_user_can('edit_post', $post_id)) {
+                continue;
+            }
             $title     = get_the_title($post_id);
             $fields    = is_array($p['fields']) ? array_keys($p['fields']) : array();
             $preview   = add_query_arg(array(
@@ -177,7 +193,7 @@ class Abency_Admin {
     }
 
     private function guard($nonce_action) {
-        if (! current_user_can(self::CAP)) {
+        if (! current_user_can(self::menu_capability())) {
             wp_die(esc_html__('You do not have permission to perform this action.', 'abency-connector'));
         }
 

@@ -2,9 +2,9 @@
 Contributors: guillemginer
 Tags: seo, content workflow, editorial, approval, ai
 Requires at least: 5.6
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -110,12 +110,22 @@ removed on uninstall.
 
 == Changelog ==
 
+= 1.0.0 =
+* Discover, read and update public REST custom post types by registered slug.
+* Validate content type and restrict direct edits to drafts and pending content.
+* Check content-specific permissions and current status before approving proposals.
+* CPT creation, custom taxonomies and custom fields are not included.
+
+
 = 0.1.0 =
 * Initial release: pairing, REST endpoints for content and terms, Yoast/Rank Math
   SEO bridge, proposal receiver, pending queue with theme preview, approve/merge
   and reject with status callback.
 
 == Upgrade Notice ==
+
+= 1.0.0 =
+Adds public REST custom post type support and stricter editing and approval checks. Update in place to preserve pairing and proposal history.
 
 = 0.1.0 =
 Initial release.

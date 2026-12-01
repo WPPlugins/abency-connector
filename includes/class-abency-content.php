@@ -17,11 +17,52 @@ if (! defined('ABSPATH')) {
 
 class Abency_Content {
 
-    /**
-     * Mapeja el "type" d'Abency (posts|pages) al post_type de WP.
-     */
-    private static function post_type($type) {
-        return ('pages' === $type) ? 'page' : 'post';
+    /** Resolve legacy aliases or a registered public REST type. Never silently fall back. */
+    public static function post_type($type) {
+        $type = null === $type ? 'posts' : $type;
+        $slug = 'posts' === $type ? 'post' : ('pages' === $type ? 'page' : $type);
+        if (! is_string($slug) || ! preg_match('/^[a-z0-9_-]{1,20}$/D', $slug)) {
+            return new WP_Error('abency_invalid_type', 'Tipus de contingut invàlid.', array('status' => 422));
+        }
+        $object = get_post_type_object($slug);
+        if (! $object || ! $object->public || ! $object->show_in_rest) {
+            return new WP_Error('abency_invalid_type', 'El tipus ha de ser públic i exposat a REST.', array('status' => 422));
+        }
+        return $slug;
+    }
+
+    public static function external_type($slug) {
+        return 'post' === $slug ? 'posts' : ('page' === $slug ? 'pages' : $slug);
+    }
+
+    /** Validate IDs independently of callers and before any write or proposal. */
+    public static function checked_post($id, $type) {
+        $slug = self::post_type($type);
+        if (is_wp_error($slug)) {
+            return $slug;
+        }
+        $post = get_post((int) $id);
+        if (! $post || $post->post_type !== $slug) {
+            return new WP_Error('abency_not_found', 'Contingut no trobat per al tipus sol·licitat.', array('status' => 404));
+        }
+        return $post;
+    }
+
+    public static function list_post_types(WP_REST_Request $request) {
+        $types = array();
+        foreach (get_post_types(array('public' => true, 'show_in_rest' => true), 'objects') as $type) {
+            $types[] = array(
+                'slug' => $type->name,
+                'name' => $type->label,
+                'rest_base' => $type->rest_base ? $type->rest_base : $type->name,
+                'rest_namespace' => ! empty($type->rest_namespace) ? $type->rest_namespace : 'wp/v2',
+            );
+        }
+        return new WP_REST_Response(array(
+            'version' => ABENCY_CONNECTOR_VERSION,
+            'capabilities' => array('custom_post_types' => true),
+            'types' => $types,
+        ), 200);
     }
 
     /**
@@ -43,6 +84,9 @@ class Abency_Content {
      */
     public static function list_posts(WP_REST_Request $request) {
         $type   = self::post_type($request->get_param('type'));
+        if (is_wp_error($type)) {
+            return $type;
+        }
         $status = $request->get_param('status');
         $status = $status && 'any' !== $status ? sanitize_text_field($status) : 'any';
 
@@ -71,10 +115,9 @@ class Abency_Content {
      * GET /posts/{id}
      */
     public static function get_post(WP_REST_Request $request) {
-        $post = get_post((int) $request['id']);
-
-        if (! $post) {
-            return new WP_REST_Response(array('message' => 'Contingut no trobat.'), 404);
+        $post = self::checked_post($request['id'], $request->get_param('type'));
+        if (is_wp_error($post)) {
+            return $post;
         }
 
         return new WP_REST_Response(self::detail($post), 200);
@@ -90,8 +133,16 @@ class Abency_Content {
             return new WP_REST_Response(array('message' => 'Cal com a mínim title o content.'), 422);
         }
 
+        if (! in_array($p['type'] ?? 'posts', array('posts', 'pages'), true)) {
+            return new WP_Error('abency_invalid_type', 'La creació només admet posts o pages.', array('status' => 422));
+        }
+        $type = self::post_type($p['type'] ?? 'posts');
+        if (is_wp_error($type)) {
+            return $type;
+        }
+
         $postarr = array(
-            'post_type'    => self::post_type($p['type'] ?? 'posts'),
+            'post_type'    => $type,
             'post_status'  => 'draft',
             'post_title'   => isset($p['title']) ? wp_kses_post($p['title']) : '',
             'post_content' => isset($p['content']) ? wp_kses_post($p['content']) : '',
@@ -119,15 +170,14 @@ class Abency_Content {
      * POST /posts/{id} — actualitza un ESBORRANY. Rebutja si està publicat.
      */
     public static function update_post(WP_REST_Request $request) {
-        $post = get_post((int) $request['id']);
-
-        if (! $post) {
-            return new WP_REST_Response(array('message' => 'Contingut no trobat.'), 404);
+        $post = self::checked_post($request['id'], $request->get_param('type'));
+        if (is_wp_error($post)) {
+            return $post;
         }
 
-        if ('publish' === $post->post_status) {
+        if (! in_array($post->post_status, array('draft', 'pending'), true)) {
             return new WP_REST_Response(array(
-                'message' => 'Aquest contingut està publicat: no s\'edita en viu. Usa el flux de propostes.',
+                'message' => 'Només es poden editar directament esborranys o pendents. Per a publicats, usa propostes.',
             ), 409);
         }
 
@@ -204,7 +254,7 @@ class Abency_Content {
             'id'       => (int) $post->ID,
             'title'    => get_the_title($post),
             'status'   => $post->post_status,
-            'type'     => ('page' === $post->post_type) ? 'pages' : 'posts',
+            'type'     => self::external_type($post->post_type),
             'slug'     => $post->post_name,
             'link'     => get_permalink($post),
             'modified' => $post->post_modified_gmt,

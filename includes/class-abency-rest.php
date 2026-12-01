@@ -25,6 +25,12 @@ class Abency_Rest {
     public function routes() {
         $auth = array($this, 'authorize');
 
+        register_rest_route(ABENCY_CONNECTOR_REST_NS, '/post-types', array(
+            'methods' => 'GET',
+            'callback' => array(Abency_Content::class, 'list_post_types'),
+            'permission_callback' => $auth,
+        ));
+
         // Contingut.
         register_rest_route(ABENCY_CONNECTOR_REST_NS, '/posts', array(
             array('methods' => 'GET', 'callback' => array(Abency_Content::class, 'list_posts'), 'permission_callback' => $auth),
@@ -79,14 +85,18 @@ class Abency_Rest {
             return new WP_REST_Response(array('message' => 'Falten camps obligatoris (proposal_id, wp_post_id, fields).'), 422);
         }
 
-        if (! get_post((int) $params['wp_post_id'])) {
-            return new WP_REST_Response(array('message' => 'El post ' . (int) $params['wp_post_id'] . ' no existeix.'), 404);
+        $post = Abency_Content::checked_post($params['wp_post_id'], $params['post_type'] ?? 'posts');
+        if (is_wp_error($post)) {
+            return $post;
+        }
+        if ('publish' !== $post->post_status) {
+            return new WP_Error('abency_invalid_status', 'Les propostes només admeten contingut publicat.', array('status' => 409));
         }
 
         $local_id = Abency_Proposals::store(array(
             'proposal_id'   => (int) $params['proposal_id'],
             'wp_post_id'    => (int) $params['wp_post_id'],
-            'post_type'     => isset($params['post_type']) ? sanitize_text_field($params['post_type']) : 'posts',
+            'post_type'     => Abency_Content::external_type($post->post_type),
             'fields'        => (array) $params['fields'],
             'base_snapshot' => isset($params['base_snapshot']) ? (array) $params['base_snapshot'] : null,
             'callback_url'  => isset($params['callback_url']) ? $params['callback_url'] : null,
